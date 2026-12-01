@@ -1,10 +1,14 @@
-import io, os, zipfile
+import io
+import zipfile
+import requests
+
 from pathlib import Path
 from collections import Counter
+
 import streamlit as st
 import pandas as pd
 import plotly.express as px
-from PIL import Image, ImageOps
+
 from code_utils import *
 
 st.set_page_config(page_title='FairPlay AI · Herramientas',layout='wide')
@@ -40,42 +44,6 @@ if st.session_state.get('mode')!=mode:
     st.session_state.pop('result',None)
     st.session_state.mode=mode
 
-@st.cache_resource(max_entries=1)
-def load_ram():
-    import torch
-    import transformers.modeling_utils as modeling_utils
-
-    # Compatibilidad con Transformers 4.57.6
-    from transformers.pytorch_utils import (
-        apply_chunking_to_forward,
-        find_pruneable_heads_and_indices,
-        prune_linear_layer
-    )
-
-    modeling_utils.apply_chunking_to_forward = apply_chunking_to_forward
-    modeling_utils.find_pruneable_heads_and_indices = find_pruneable_heads_and_indices
-    modeling_utils.prune_linear_layer = prune_linear_layer
-
-    from huggingface_hub import hf_hub_download
-    from ram.models import ram_plus
-    from ram import get_transform, inference_ram
-
-    device = "cuda" if torch.cuda.is_available() else "cpu"
-
-    weights = hf_hub_download(
-        repo_id="xinyu1205/recognize-anything-plus-model",
-        filename="ram_plus_swin_large_14m.pth"
-    )
-
-    model = ram_plus(
-        pretrained=weights,
-        image_size=384,
-        vit="swin_l"
-    ).eval().to(device)
-
-    transform = get_transform(image_size=384)
-
-    return model, transform, inference_ram, device
 
 @st.cache_resource(max_entries=1)
 def load_code(path):
@@ -99,16 +67,67 @@ def load_code(path):
     return model, tokenizer, device
 
 def tags(files):
-    import torch
-    model,transform,infer,device=load_ram()
-    out={}
-    for i,f in enumerate(files):
-        if f.size>20*1024**2: raise ValueError('Máximo 20 MB por imagen')
-        with Image.open(io.BytesIO(f.getvalue())) as im:
-            if im.width*im.height>40_000_000: raise ValueError('Imagen demasiado grande')
-            x=transform(ImageOps.exif_transpose(im).convert('RGB')).unsqueeze(0).to(device)
-        with torch.inference_mode(): raw=infer(x,model)[0]
-        out[f'{i+1}: {f.name}']={t.strip().lower() for t in raw.split('|') if t.strip()}
+
+    # Recuperar las credenciales desde Streamlit Secrets.
+    api_url = st.secrets["RAM_API_URL"].rstrip("/")
+    api_token = st.secrets["RAM_API_TOKEN"]
+
+    out = {}
+
+    for i, f in enumerate(files):
+
+        # Validar el tamaño del archivo.
+        if f.size > 20 * 1024**2:
+            raise ValueError("Máximo 20 MB por imagen")
+
+        try:
+
+            # Enviar la imagen al backend de RAM++.
+            response = requests.post(
+                f"{api_url}/analyze",
+                files={
+                    "file": (
+                        f.name,
+                        f.getvalue(),
+                        f.type
+                    )
+                },
+                headers={
+                    "X-API-Key": api_token,
+                    "ngrok-skip-browser-warning": "true"
+                },
+                timeout=120
+            )
+
+        except requests.exceptions.Timeout:
+
+            raise RuntimeError(
+                "RAM++ tardó demasiado en responder."
+            )
+
+        except requests.exceptions.RequestException:
+
+            raise RuntimeError(
+                "No se pudo conectar con el servidor RAM++."
+            )
+
+        if response.status_code != 200:
+
+            raise RuntimeError(
+                f"Error del servidor RAM++: "
+                f"HTTP {response.status_code}"
+            )
+
+        # Recuperar las etiquetas generadas por RAM++.
+        resultado = response.json()
+
+        # Mantener el formato original de la aplicación.
+        out[f"{i+1}: {f.name}"] = {
+            t.strip().lower()
+            for t in resultado["tags"]
+            if t.strip()
+        }
+
     return out
 
 def read_code(files):
