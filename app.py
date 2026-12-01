@@ -27,6 +27,14 @@ st.markdown(
     """,
     unsafe_allow_html=True
 )
+mode = st.radio(
+    "Herramienta",
+    [
+        "RAM++ · Análisis visual",
+        "CodeBERT V4 · Código GDScript"
+    ],
+    horizontal=True
+)
 if st.session_state.get('mode')!=mode:
     st.cache_resource.clear()
     st.session_state.pop('result',None)
