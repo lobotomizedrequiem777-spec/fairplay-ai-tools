@@ -43,12 +43,33 @@ if st.session_state.get('mode')!=mode:
 @st.cache_resource(max_entries=1)
 def load_ram():
     import torch
+    import transformers.modeling_utils as modeling_utils
+
+    # Compatibilidad con versiones recientes de Transformers
+    from transformers.pytorch_utils import apply_chunking_to_forward
+
+    modeling_utils.apply_chunking_to_forward = apply_chunking_to_forward
+
     from huggingface_hub import hf_hub_download
     from ram.models import ram_plus
     from ram import get_transform, inference_ram
-    device='cuda' if torch.cuda.is_available() else 'cpu'
-    weights=hf_hub_download(repo_id='xinyu1205/recognize-anything-plus-model',filename='ram_plus_swin_large_14m.pth')
-    return ram_plus(pretrained=weights,image_size=384,vit='swin_l').eval().to(device),get_transform(image_size=384),inference_ram,device
+
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+
+    weights = hf_hub_download(
+        repo_id="xinyu1205/recognize-anything-plus-model",
+        filename="ram_plus_swin_large_14m.pth"
+    )
+
+    model = ram_plus(
+        pretrained=weights,
+        image_size=384,
+        vit="swin_l"
+    ).eval().to(device)
+
+    transform = get_transform(image_size=384)
+
+    return model, transform, inference_ram, device
 
 @st.cache_resource(max_entries=1)
 def load_code(path):
