@@ -45,10 +45,16 @@ def load_ram():
     import torch
     import transformers.modeling_utils as modeling_utils
 
-    # Compatibilidad con versiones recientes de Transformers
-    from transformers.pytorch_utils import apply_chunking_to_forward
+    # Compatibilidad con Transformers 4.57.6
+    from transformers.pytorch_utils import (
+        apply_chunking_to_forward,
+        find_pruneable_heads_and_indices,
+        prune_linear_layer
+    )
 
     modeling_utils.apply_chunking_to_forward = apply_chunking_to_forward
+    modeling_utils.find_pruneable_heads_and_indices = find_pruneable_heads_and_indices
+    modeling_utils.prune_linear_layer = prune_linear_layer
 
     from huggingface_hub import hf_hub_download
     from ram.models import ram_plus
