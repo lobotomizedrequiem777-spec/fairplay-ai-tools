@@ -10,8 +10,23 @@ from code_utils import *
 st.set_page_config(page_title='FairPlay AI · Herramientas',layout='wide')
 st.image(str(Path(__file__).parent/'assets/logo.svg'),width=320)
 st.title('Herramientas complementarias')
-st.markdown('<div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;padding:12px;color:#7c2d12">La similitud no es plagio. FairPlay AI aporta evidencia técnica para revisión humana.</div>',unsafe_allow_html=True)
-mode=st.radio('Herramienta',['RAM++ · Análisis visual','CodeBERT V4 · Código GDScript'],horizontal=True)
+st.markdown(
+    """
+    <div style="
+        background: #211C19;
+        border: 1px solid #784421;
+        border-left: 4px solid #F97316;
+        border-radius: 8px;
+        padding: 14px;
+        color: #FED7AA;
+        margin-bottom: 16px;
+    ">
+        La similitud no es plagio. FairPlay AI aporta
+        evidencia técnica para revisión humana.
+    </div>
+    """,
+    unsafe_allow_html=True
+)
 if st.session_state.get('mode')!=mode:
     st.cache_resource.clear()
     st.session_state.pop('result',None)
