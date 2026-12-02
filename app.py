@@ -1,3 +1,4 @@
+from html import escape
 import io
 import zipfile
 import requests
@@ -185,17 +186,188 @@ if st.button('Comparar videojuegos',type='primary'):
             else: st.session_state.result=compare(*files,minimum,path)
     except Exception as e: st.error(str(e))
 if 'result' in st.session_state:
+
     if visual:
-        a,b=st.session_state.result; x,y=[Counter(t for ts in d.values() for t in ts) for d in (a,b)]
-        for col,title,ts in zip(st.columns(3),['Solo juego 1','Solo juego 2','Compartidas'],[x.keys()-y.keys(),y.keys()-x.keys(),x.keys()&y.keys()]):
-            with col:
-                st.subheader(title); st.write(', '.join(sorted(ts)) or 'Ninguna')
-        for title,d in [('Juego 1',a),('Juego 2',b)]:
-            with st.expander('Etiquetas por imagen · '+title): st.write({k:sorted(v) for k,v in d.items()})
-        df=pd.DataFrame([{'Etiqueta':t,'Juego 1':x[t],'Juego 2':y[t],'Frecuencia J1':x[t]/len(a),'Frecuencia J2':y[t]/len(b)} for t in sorted(x.keys()|y.keys())])
-        mat=pd.DataFrame([[len(u&v)/len(u|v) if u|v else float('nan') for v in b.values()] for u in a.values()],index=list(a),columns=list(b))
-        st.dataframe(df); st.plotly_chart(px.imshow(mat,zmin=0,zmax=1,color_continuous_scale='Blues',text_auto='.2f',title='Jaccard de etiquetas'))
-        st.download_button('Frecuencias CSV',df.to_csv(index=False),'frecuencias.csv'); st.download_button('Comparaciones CSV',mat.to_csv(),'comparaciones.csv')
+
+        # Recuperar los resultados de ambos videojuegos.
+        a, b = st.session_state.result
+
+        # Contabilizar la presencia de cada etiqueta.
+        x, y = [
+            Counter(t for ts in d.values() for t in ts)
+            for d in (a, b)
+        ]
+
+        # Identificar etiquetas exclusivas y compartidas.
+        solo_1 = x.keys() - y.keys()
+        solo_2 = y.keys() - x.keys()
+        compartidas = x.keys() & y.keys()
+
+        st.divider()
+        st.header("Resultados del análisis visual")
+
+        # Contadores generales.
+        c1, c2, c3 = st.columns(3)
+
+        c1.metric("Etiquetas juego 1", len(x))
+        c2.metric("Etiquetas juego 2", len(y))
+        c3.metric("Etiquetas compartidas", len(compartidas))
+
+        # Función para presentar etiquetas visualmente.
+        def mostrar_etiquetas(etiquetas, color):
+
+            if not etiquetas:
+                st.caption("No se encontraron etiquetas.")
+                return
+
+            contenido = "".join(
+                f"""
+                <span style="
+                    display: inline-block;
+                    background: {color};
+                    color: #E2E8F0;
+                    padding: 6px 12px;
+                    margin: 4px 3px;
+                    border-radius: 6px;
+                    font-size: 14px;
+                ">
+                    {escape(etiqueta)}
+                </span>
+                """
+                for etiqueta in sorted(etiquetas)
+            )
+
+            st.markdown(
+                contenido,
+                unsafe_allow_html=True
+            )
+
+        # Paneles principales de comparación.
+        c1, c2, c3 = st.columns(3)
+
+        with c1:
+            with st.container(border=True):
+                st.subheader("Solo juego 1")
+                mostrar_etiquetas(solo_1, "#1E40AF")
+
+        with c2:
+            with st.container(border=True):
+                st.subheader("Solo juego 2")
+                mostrar_etiquetas(solo_2, "#1E40AF")
+
+        with c3:
+            with st.container(border=True):
+                st.subheader("Compartidas")
+                mostrar_etiquetas(compartidas, "#784421")
+
+        st.divider()
+        st.subheader("Elementos detectados por imagen")
+
+        # Presentación individual de cada imagen.
+        for numero, resultados in enumerate((a, b)):
+
+            with st.expander(
+                f"Videojuego {numero + 1}",
+                expanded=True
+            ):
+
+                imagenes = {
+                    f"{i+1}: {f.name}": f
+                    for i, f in enumerate(files[numero])
+                }
+
+                for nombre, etiquetas in resultados.items():
+
+                    with st.container(border=True):
+
+                        col_img, col_tags = st.columns([1, 4])
+
+                        with col_img:
+
+                            if nombre in imagenes:
+                                st.image(
+                                    imagenes[nombre].getvalue(),
+                                    use_container_width=True
+                                )
+
+                        with col_tags:
+
+                            st.markdown(
+                                f"**{escape(nombre)}**"
+                            )
+
+                            st.caption(
+                                f"{len(etiquetas)} etiquetas detectadas"
+                            )
+
+                            mostrar_etiquetas(
+                                etiquetas - compartidas,
+                                "#1E40AF"
+                            )
+
+                            mostrar_etiquetas(
+                                etiquetas & compartidas,
+                                "#784421"
+                            )
+
+        # Estadística descriptiva de las etiquetas.
+        df = pd.DataFrame(
+            [
+                {
+                    "Etiqueta": t,
+                    "Juego 1": x[t],
+                    "Juego 2": y[t],
+                    "Frecuencia J1": x[t] / len(a),
+                    "Frecuencia J2": y[t] / len(b)
+                }
+                for t in sorted(x.keys() | y.keys())
+            ],
+            columns=[
+                "Etiqueta",
+                "Juego 1",
+                "Juego 2",
+                "Frecuencia J1",
+                "Frecuencia J2"
+            ]
+        )
+
+        # Análisis estadístico opcional.
+        with st.expander(
+            "Análisis de frecuencia de elementos visuales",
+            expanded=False
+        ):
+
+            st.caption(
+                "Proporción de imágenes en las que "
+                "RAM++ detectó cada etiqueta."
+            )
+
+            st.dataframe(
+                df,
+                hide_index=True,
+                use_container_width=True,
+                column_config={
+                    "Frecuencia J1": st.column_config.ProgressColumn(
+                        "Frecuencia juego 1",
+                        min_value=0,
+                        max_value=1,
+                        format="percent"
+                    ),
+                    "Frecuencia J2": st.column_config.ProgressColumn(
+                        "Frecuencia juego 2",
+                        min_value=0,
+                        max_value=1,
+                        format="percent"
+                    )
+                }
+            )
+
+            st.download_button(
+                "Descargar frecuencias CSV",
+                df.to_csv(index=False),
+                "frecuencias.csv",
+                mime="text/csv"
+            )
     else:
         df,a,b=st.session_state.result
         for col,label,value in zip(st.columns(3),['Funciones juego 1','Funciones juego 2','Comparaciones'],[len(a),len(b),len(df)]): col.metric(label,value)
